@@ -34,12 +34,12 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
       - name: Préparer et vérifier la signature
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk SkyVision-1.1.0-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose SkyVision-1.1.0-test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk SkyVision-1.2.0-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose SkyVision-1.2.0-test.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SkyVision-APK
-          path: SkyVision-1.1.0-test.apk
+          path: SkyVision-1.2.0-test.apk
           if-no-files-found: error
   release:
     needs: build
@@ -54,8 +54,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.1.0-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v1.2.0-test -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Version déjà publiée : pas de remplacement de l'APK signé."
           else
-            gh release create v1.1.0-test SkyVision-1.1.0-test.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "SkyVision Camera 1.1.0 — test Android" --notes "Prototype Android 10+. Filtre expérimental en direct, photos originales et filtrées, vidéo MP4 H.264 sans son. APK signé debug, test sur téléphone requis."
+            gh release create v1.2.0-test SkyVision-1.2.0-test.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "SkyVision Camera 1.2.0 — test Android" --notes "Prototype Android 10+. Filtre calibré sur les couleurs de la vidéo source, photos originales et filtrées, vidéo MP4 H.264 sans son. APK signé debug, test sur téléphone requis."
           fi

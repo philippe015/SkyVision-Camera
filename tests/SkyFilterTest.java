@@ -10,6 +10,12 @@ public class SkyFilterTest {
   int[] single={0xffabcdef};SkyFilter.apply(single,1,1,SkyFilter.PRESET,100);
   int[] black=SkyFilter.nv21(new byte[]{16,16,16,16,(byte)128,(byte)128},2,2);for(int p:black)if(p!=0xff000000)throw new AssertionError("NV21 black");
   int[] white=SkyFilter.nv21(new byte[]{(byte)235,(byte)235,(byte)235,(byte)235,(byte)128,(byte)128},2,2);for(int p:white)if(p!=0xffffffff)throw new AssertionError("NV21 white");
-  System.out.println("OK: neutral, intensity zero, preset, alpha, single pixel, NV21 black/white");
+  int[] dark={0xff143b8a},mid={0xff3160b0},light={0xff73b4f8};
+  SkyFilter.apply(dark,1,1,SkyFilter.PRESET,100);SkyFilter.apply(mid,1,1,SkyFilter.PRESET,100);SkyFilter.apply(light,1,1,SkyFilter.PRESET,100);
+  if((dark[0]&0xffffff)!=0)throw new AssertionError("Reference dark sky must clip to black");
+  if((mid[0]&255)<100||((mid[0]>>16)&255)>50)throw new AssertionError("Reference medium sky must remain blue");
+  if(((light[0]>>16)&255)<70||(light[0]&255)<180||((light[0]>>8)&255)>50)throw new AssertionError("Reference bright sky must turn magenta");
+  int[] invalid=SkyFilter.PRESET.clone();invalid[11]=-90;invalid[12]=-40;invalid[13]=-1;invalid[0]=150;int[] clean=SkyFilter.sanitize(invalid);if(clean[11]!=0||clean[12]!=0||clean[13]!=0||clean[0]!=100)throw new AssertionError("Slider range");
+  System.out.println("OK: neutral, intensity zero, preset, alpha, single pixel, NV21, reference sky transitions and slider ranges");
  }
 }

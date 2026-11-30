@@ -23,7 +23,11 @@ public final class MainActivity extends Activity {
     private ImageView preview;
     private TextView status;
     private Button shutter, toggle, videoButton, gallery;
-    private SeekBar zoom;
+    private SeekBar zoom, adjustment;
+    private LinearLayout adjustmentPanel;
+    private Spinner adjustmentChoice;
+    private TextView adjustmentValue;
+    private boolean updatingAdjustment;
     private volatile boolean recording;
     private boolean videoBusy;
     private FilteredVideo video; // worker thread only
@@ -47,7 +51,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle b){super.onCreate(b);
         android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
         intensity=Math.max(0,Math.min(100,prefs.getInt("intensity",100)));active=prefs.getBoolean("active",true);
-        int[] saved=SkyFilter.PRESET.clone();for(int i=0;i<saved.length;i++)saved[i]=Math.max(-100,Math.min(100,prefs.getInt("slider"+i,saved[i])));sliders=saved;
+        int[] saved=SkyFilter.PRESET.clone();for(int i=0;i<saved.length;i++)saved[i]=prefs.getInt("slider"+i,saved[i]);sliders=SkyFilter.sanitize(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff101820);root.setPadding(dp(10),dp(8),dp(10),dp(8));
         root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(10)+i.getSystemWindowInsetLeft(),dp(8)+i.getSystemWindowInsetTop(),dp(10)+i.getSystemWindowInsetRight(),dp(8)+i.getSystemWindowInsetBottom());return i;});
@@ -61,10 +65,11 @@ public final class MainActivity extends Activity {
         TextView strength=new TextView(this);strength.setText("Intensité du filtre : "+intensity+" %");strength.setTextColor(Color.WHITE);root.addView(strength);
         SeekBar scale=new SeekBar(this);scale.setMax(100);scale.setProgress(intensity);root.addView(scale);
         scale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean u){intensity=v;strength.setText("Intensité du filtre : "+v+" %");}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){persist();}});
+        createAdjustmentPanel(root);
         LinearLayout controls=new LinearLayout(this);root.addView(controls);
         toggle=button(active?"Filtre : ON":"Original");controls.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));toggle.setOnClickListener(v->{active=!active;toggle.setText(active?"Filtre : ON":"Original");persist();});
         Button config=button("Réglages");controls.addView(config,new LinearLayout.LayoutParams(0,-2,1));config.setOnClickListener(v->settings());
-        Button reset=button("Préréglage");controls.addView(reset,new LinearLayout.LayoutParams(0,-2,1));reset.setOnClickListener(v->{sliders=SkyFilter.PRESET.clone();active=true;toggle.setText("Filtre : ON");scale.setProgress(100);persist();if(!recording)say("Préréglage vidéo restauré");});
+        Button reset=button("Vidéo 100 %");controls.addView(reset,new LinearLayout.LayoutParams(0,-2,1));reset.setOnClickListener(v->{sliders=SkyFilter.PRESET.clone();active=true;toggle.setText("Filtre : ON");scale.setProgress(100);syncAdjustment();persist();if(!recording)say("Préréglage vidéo restauré");});
         TextView zoomLabel=new TextView(this);zoomLabel.setText("Zoom caméra");root.addView(zoomLabel);
         zoom=new SeekBar(this);zoom.setEnabled(false);root.addView(zoom);zoom.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean u){if(u&&camera!=null&&!capturing)try{Camera.Parameters p=camera.getParameters();if(p.isZoomSupported()){p.setZoom(Math.min(v,p.getMaxZoom()));camera.setParameters(p);zoomLabel.setText("Zoom : "+p.getZoomRatios().get(p.getZoom())/100f+"×");}}catch(Exception ignored){}}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
         LinearLayout shooting=new LinearLayout(this);root.addView(shooting);
@@ -129,5 +134,18 @@ public final class MainActivity extends Activity {
     }
     private interface Writer {void write(OutputStream out)throws IOException;}
     private void save(String name,Writer writer)throws IOException {ContentValues v=new ContentValues();v.put(MediaStore.Images.Media.DISPLAY_NAME,name);v.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");v.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/SkyVision");v.put(MediaStore.Images.Media.IS_PENDING,1);Uri uri=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,v);if(uri==null)throw new IOException("MediaStore");try{try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException("Flux indisponible");writer.write(out);}ContentValues done=new ContentValues();done.put(MediaStore.Images.Media.IS_PENDING,0);getContentResolver().update(uri,done,null,null);}catch(Exception|OutOfMemoryError e){getContentResolver().delete(uri,null,null);throw e;}}
-    private void settings(){ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(1);list.setPadding(dp(16),dp(8),dp(16),dp(8));scroll.addView(list);int[] draft=sliders.clone();for(int i=0;i<draft.length;i++){final int index=i;TextView label=new TextView(this);label.setText(SkyFilter.NAMES[i]+" : "+draft[i]);list.addView(label);SeekBar s=new SeekBar(this);s.setMax(i==13?100:200);s.setProgress(i==13?Math.max(0,draft[i]):draft[i]+100);list.addView(s);s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean u){draft[index]=index==13?v:v-100;label.setText(SkyFilter.NAMES[index]+" : "+draft[index]);}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});}new AlertDialog.Builder(this).setTitle("Réglages du filtre").setView(scroll).setNegativeButton("Annuler",null).setPositiveButton("Appliquer",(d,w)->{sliders=draft;active=true;toggle.setText("Filtre : ON");persist();}).show();}
+    private void createAdjustmentPanel(LinearLayout root){
+        adjustmentPanel=new LinearLayout(this);adjustmentPanel.setOrientation(1);adjustmentPanel.setPadding(0,dp(4),0,dp(4));adjustmentPanel.setVisibility(View.GONE);root.addView(adjustmentPanel);
+        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);adjustmentPanel.addView(top);
+        adjustmentChoice=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,SkyFilter.NAMES);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);adjustmentChoice.setAdapter(adapter);top.addView(adjustmentChoice,new LinearLayout.LayoutParams(0,-2,1));
+        adjustmentValue=new TextView(this);adjustmentValue.setTextColor(0xff8ce6ff);adjustmentValue.setTextSize(17);top.addView(adjustmentValue);
+        Button restore=button("Vidéo");top.addView(restore);restore.setOnClickListener(v->{int i=adjustmentChoice.getSelectedItemPosition();if(i<0)return;int[] copy=sliders.clone();copy[i]=SkyFilter.PRESET[i];sliders=copy;active=true;toggle.setText("Filtre : ON");syncAdjustment();persist();});
+        adjustment=new SeekBar(this);adjustmentPanel.addView(adjustment);
+        adjustmentChoice.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int i,long id){syncAdjustment();}public void onNothingSelected(AdapterView<?> p){}});
+        adjustment.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int v,boolean user){if(!user||updatingAdjustment)return;int i=adjustmentChoice.getSelectedItemPosition();if(i<0)return;int[] copy=sliders.clone();copy[i]=v+SkyFilter.minimum(i);sliders=copy;active=true;toggle.setText("Filtre : ON");adjustmentValue.setText(signed(copy[i]));}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){persist();}});
+        syncAdjustment();
+    }
+    private String signed(int v){return (v>0?"+":"")+v;}
+    private void syncAdjustment(){if(adjustment==null)return;int i=adjustmentChoice.getSelectedItemPosition();if(i<0)return;updatingAdjustment=true;int min=SkyFilter.minimum(i);adjustment.setMax(100-min);adjustment.setProgress(sliders[i]-min);adjustmentValue.setText(signed(sliders[i]));updatingAdjustment=false;}
+    private void settings(){boolean show=adjustmentPanel.getVisibility()!=View.VISIBLE;adjustmentPanel.setVisibility(show?View.VISIBLE:View.GONE);if(show)syncAdjustment();}
 }

@@ -8,8 +8,25 @@ public final class SkyFilter {
     private static int byteOf(float x) { return Math.round(255*clamp(x)); }
     private static float lum(float r,float g,float b) { return .2126f*r+.7152f*g+.0722f*b; }
     private static float gray(int p) { return lum((p>>16)&255,(p>>8)&255,p&255)/255f; }
+    private static float ramp(float x,float a,float b){float t=clamp((x-a)/(b-a));return t*t*(3-2*t);}
+    private static float mix(float a,float b,float w){return a+(b-a)*w;}
+    // Approximation calibrated on the visible before/after sky at 41s in the source video.
+    // No geometry, texture, coordinates or artificial patterns are added.
+    // Dark blue clips to black; medium blue retains gradations; bright blue becomes magenta.
+    private static final float[] LEVEL={0f,.30f,.335f,.36f,.45f,.55f,.62f,.68f,.80f,1f};
+    private static final float[] RED={0,0,0,.025f,.045f,.09f,.19f,.47f,.92f,1f};
+    private static final float[] GREEN={0,0,0,.035f,.05f,.045f,.045f,.06f,.16f,1f};
+    private static final float[] BLUE={0,0,0,.46f,.65f,.78f,.92f,.98f,1f,1f};
+    private static float curve(float x,float[] y){for(int i=1;i<LEVEL.length;i++){if(x<=LEVEL[i])return mix(y[i-1],y[i],clamp((x-LEVEL[i-1])/(LEVEL[i]-LEVEL[i-1])));}return y[y.length-1];}
+    public static int minimum(int index){return index>=11&&index<=13?0:-100;}
+    public static int[] sanitize(int[] values){int[] out=PRESET.clone();for(int i=0;i<out.length&&i<values.length;i++)out[i]=Math.max(minimum(i),Math.min(100,values[i]));return out;}
+    private static float referenceWeight(int[] values,int intensity){
+        // Calibration is strongest at the observed preset and fades smoothly when edited.
+        float d=0;for(int i=0;i<=10;i++)d+=Math.abs(values[i]-PRESET[i]);return clamp(1-d/350f)*clamp(intensity/100f);
+    }
     public static void apply(int[] pixels,int w,int h,int[] sliders,int intensity) {
-        if (intensity==0) return;
+        intensity=Math.max(0,Math.min(100,intensity));if(intensity==0)return;
+        sliders=sanitize(sliders);float reference=referenceWeight(sliders,intensity);
         float[] s=new float[15]; boolean nonzero=false;
         for(int i=0;i<15;i++){s[i]=sliders[i]*intensity/10000f; nonzero|=s[i]!=0;}
         if(!nonzero)return;
@@ -21,7 +38,7 @@ public final class SkyFilter {
         for(int y=0;y<h;y++){
             for(int x=0;x<w;x++){
                 int p=cur[x]; float r=((p>>16)&255)/255f,g=((p>>8)&255)/255f,b=(p&255)/255f;
-                float l=lum(r,g,b);
+                float originalR=r,originalG=g,originalB=b;float l=lum(r,g,b);
                 float blur=(gray(cur[Math.max(0,x-1)])+gray(cur[Math.min(w-1,x+1)])+gray(prev[x])+gray(next[x]))*.25f;
                 float detail=(l-blur)*(.95f*s[11]+.75f*s[12]-.75f*s[13]);
                 float shift=s[1]*.19f*(1-Math.abs(2*l-1)*.65f)+s[2]*.32f*l*l+s[3]*.28f*(1-l)*(1-l)+s[5]*.28f-s[6]*.18f*(1-l)+detail;
@@ -34,6 +51,14 @@ public final class SkyFilter {
                 r=y2+(r-y2)*sat+s[9]*.13f+s[10]*.07f;
                 g=y2+(g-y2)*sat-s[10]*.17f;
                 b=y2+(b-y2)*sat-s[9]*.13f+s[10]*.07f;
+                if(reference>0){
+                    float blueMask=ramp(originalB-originalR,.13f,.31f)*ramp(originalB-originalG,.06f,.20f);
+                    float t=clamp(l+detail*.38f);
+                    float weight=reference*blueMask;
+                    r=mix(clamp(r),curve(t,RED),weight);
+                    g=mix(clamp(g),curve(t,GREEN),weight);
+                    b=mix(clamp(b),curve(t,BLUE),weight);
+                }
                 if(s[14]!=0){float dx=2f*x/Math.max(1,w-1)-1,dy=2f*y/Math.max(1,h-1)-1;float v=1-s[14]*.55f*Math.min(1,(dx*dx+dy*dy)*.5f);r*=v;g*=v;b*=v;}
                 pixels[y*w+x]=0xff000000|(byteOf(r)<<16)|(byteOf(g)<<8)|byteOf(b);
             }
