@@ -93,6 +93,32 @@ public final class SkyFilter {
             if(rows!=null){int[] old=rows[0];for(int k=0;k<4;k++)rows[k]=rows[k+1];rows[4]=old;if(y+3<h)System.arraycopy(pixels,(y+3)*w,old,0,w);else System.arraycopy(rows[3],0,old,0,w);}
         }
     }
+    // Analysis channels use captured RGB values, not the pseudo-colour video mapping.
+    public static int channel(int p,int mode){
+        int r=(p>>16)&255,g=(p>>8)&255,b=p&255;
+        if(mode==2)return b;if(mode==3)return g;if(mode==4)return r;
+        return (54*r+183*g+19*b+128)>>8;
+    }
+    public static int[] histogram(int[] pixels,int mode){
+        int[] h=new int[256];for(int p:pixels)h[channel(p,mode)]++;return h;
+    }
+    public static void analyze(int[] pixels,int mode,int strength){
+        strength=Math.max(0,Math.min(100,strength));
+        int[] h=histogram(pixels,mode);
+        long tail=(long)pixels.length/100;
+        int lo=0,hi=255;long n=0;while(lo<255&&(n+=h[lo])<=tail)lo++;
+        n=0;while(hi>0&&(n+=h[hi])<=tail)hi--;
+        int range=hi-lo;
+        // Do not amplify uniform frames or arbitrarily tiny quantization differences.
+        float gain=range<8?1f:Math.min(8f,255f/range);
+        float centre=(lo+hi)*.5f;
+        for(int i=0;i<pixels.length;i++){
+            int v=channel(pixels[i],mode);
+            float target=range<8?v:128+(v-centre)*gain;
+            int out=c(Math.round(v+(target-v)*strength/100f));
+            pixels[i]=0xff000000|(out<<16)|(out<<8)|out;
+        }
+    }
     private static int c(int x){return Math.max(0,Math.min(255,x));}
     public static int[] nv21(byte[] data,int w,int h){
         int[] out=new int[w*h];int frame=w*h;

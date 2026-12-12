@@ -24,6 +24,11 @@ public class SkyFilterTest {
   if(detail[40]==detail[0])throw new AssertionError("Fine contrast must survive");
   int[] neutral=uniform.clone();SkyFilter.apply(neutral,9,9,SkyFilter.PRESET,0,100);if(!Arrays.equals(uniform,neutral))throw new AssertionError("Original with details");
   int[] baseline=colors.clone(),same=colors.clone();SkyFilter.apply(baseline,3,3,SkyFilter.PRESET,100);SkyFilter.apply(same,3,3,SkyFilter.PRESET,100,0);if(!Arrays.equals(baseline,same))throw new AssertionError("Legacy equivalence");
+  int[] channels={0xff123456,0xff112233};
+  if(SkyFilter.channel(channels[0],2)!=86||SkyFilter.channel(channels[0],3)!=52||SkyFilter.channel(channels[0],4)!=18)throw new AssertionError("RGB channel extraction");
+  int[] hist=SkyFilter.histogram(channels,2);if(hist[86]!=1||hist[51]!=1)throw new AssertionError("Histogram");
+  int[] uniformChannel=new int[64];Arrays.fill(uniformChannel,0xff203040);SkyFilter.analyze(uniformChannel,2,100);for(int p:uniformChannel)if(p!=0xff404040)throw new AssertionError("Uniform channel stays uniform");
+  int[] ramp={0xff202020,0xff404040,0xff606060};SkyFilter.analyze(ramp,1,100);if((ramp[0]&255)>10||(ramp[2]&255)<245)throw new AssertionError("Contrast expansion");
   System.out.println("OK: neutral, intensity zero, preset, alpha, single pixel, NV21, reference sky transitions and slider ranges");
  }
 }

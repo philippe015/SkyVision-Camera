@@ -56,7 +56,7 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff101820);root.setPadding(dp(10),dp(8),dp(10),dp(8));
         root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(10)+i.getSystemWindowInsetLeft(),dp(8)+i.getSystemWindowInsetTop(),dp(10)+i.getSystemWindowInsetRight(),dp(8)+i.getSystemWindowInsetBottom());return i;});
-        TextView title=new TextView(this);title.setText("SKYVISION  ·  CAMÉRA");title.setTextSize(21);title.setTextColor(0xff8ce6ff);title.setPadding(0,0,0,dp(8));root.addView(title);
+        TextView title=new TextView(this);title.setText("SKYVISION  ·  CAMÉRA  1.4");title.setTextSize(21);title.setTextColor(0xff8ce6ff);title.setPadding(0,0,0,dp(8));root.addView(title);
         FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(Color.BLACK);root.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
         texture=new TextureView(this);frame.addView(texture,new FrameLayout.LayoutParams(-1,-1));
         preview=new ImageView(this);preview.setBackgroundColor(Color.BLACK);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);frame.addView(preview,new FrameLayout.LayoutParams(-1,-1));
@@ -99,7 +99,7 @@ public final class MainActivity extends Activity {
             Camera.Size ps=null;for(Camera.Size s:p.getSupportedPreviewSizes()){if((s.width&1)!=0||(s.height&1)!=0)continue;if(ps==null||Math.abs(s.width*s.height-640*480)<Math.abs(ps.width*ps.height-640*480))ps=s;}
             if(ps!=null)p.setPreviewSize(ps.width,ps.height);
             p.setPreviewFormat(ImageFormat.NV21);
-            Camera.Size pic=null;for(Camera.Size s:p.getSupportedPictureSizes()){long n=(long)s.width*s.height;if(n<=12000000&&(pic==null||n>(long)pic.width*pic.height))pic=s;}
+            Camera.Size pic=null;for(Camera.Size s:p.getSupportedPictureSizes()){long n=(long)s.width*s.height;if(n<=12500000&&(pic==null||n>(long)pic.width*pic.height))pic=s;}
             if(pic!=null)p.setPictureSize(pic.width,pic.height);
             if(p.getSupportedFocusModes()!=null&&p.getSupportedFocusModes().contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))p.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);
             p.setJpegQuality(95);p.setRotation(orientation);camera.setParameters(p);
@@ -129,7 +129,7 @@ public final class MainActivity extends Activity {
     }
     private void savePair(byte[] jpeg,int[] values,int power,int details,int gen){String id=Long.toString(System.currentTimeMillis());String message;boolean original=false;Bitmap bitmap=null;
         try{save("SkyVision_"+id+"_original.jpg",out->out.write(jpeg));original=true;
-            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(jpeg,0,jpeg.length,opts);opts.inSampleSize=1;while((long)opts.outWidth*opts.outHeight/((long)opts.inSampleSize*opts.inSampleSize)>12000000)opts.inSampleSize*=2;opts.inJustDecodeBounds=false;opts.inMutable=true;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;bitmap=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length,opts);if(bitmap==null)throw new IOException("JPEG illisible");
+            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(jpeg,0,jpeg.length,opts);opts.inSampleSize=1;while((long)opts.outWidth*opts.outHeight/((long)opts.inSampleSize*opts.inSampleSize)>12500000)opts.inSampleSize*=2;opts.inJustDecodeBounds=false;opts.inMutable=true;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;bitmap=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length,opts);if(bitmap==null)throw new IOException("JPEG illisible");
             int exif=new ExifInterface(new ByteArrayInputStream(jpeg)).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL);
             int w=bitmap.getWidth(),h=bitmap.getHeight();int[] pix=new int[w*h];bitmap.getPixels(pix,0,w,0,0,w,h);SkyFilter.apply(pix,w,h,values,power,details);bitmap.setPixels(pix,0,w,0,0,w,h);pix=null;
             Bitmap corrected=orient(bitmap,exif);if(corrected!=bitmap){bitmap.recycle();bitmap=corrected;}final Bitmap result=bitmap;
