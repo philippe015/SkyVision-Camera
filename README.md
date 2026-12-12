@@ -1,10 +1,18 @@
-# SkyVision Camera 1.5.0 — prototype Android
+# SkyVision Camera 1.6.0 — prototype Android
 
 **[Télécharger l'APK Android (dès compilation réussie)](https://github.com/philippe015/SkyVision-Camera/releases)** · [Suivre la compilation](https://github.com/philippe015/SkyVision-Camera/actions)
 
-Application native Java : caméra arrière, aperçu filtré en direct, comparaison originale/filtrée, 15 réglages, intensité de 0 à 100 %, capture JPEG originale et traitée dans Pictures/SkyVision. Android 10 et ultérieur (API 29). Aucune autorisation Internet ni collecte. Le seul accès demandé est la caméra.
+Application native Java : caméra arrière, aperçu filtré en direct, comparaison originale/filtrée, 15 réglages, intensité de 0 à 100 %, capture unique PNG filtrée dans Pictures/SkyVision. Android 10 et ultérieur (API 29). Aucune autorisation Internet ni collecte. Le seul accès demandé est la caméra.
 
 ![SkyVision](app/src/main/res/drawable-nodpi/skyvision_icon.webp)
+
+## Nouveautés 1.6.0 — Direct Filter
+- Un seul fichier PNG filtré par déclenchement PHOTO FILTRÉE. Aucun JPEG original supplémentaire n'est écrit dans la galerie. En cas d'échec, pas de sauvegarde de secours non filtrée.
+- Traitement appliqué à la capture haute résolution (jusqu'à 12,5 MP selon la caméra), pas à une capture d'écran de l'aperçu. La caméra fournit toujours un JPEG en mémoire, qualité demandée 100 ; le PNG évite une nouvelle compression avec perte, mais n'est pas un RAW et peut être volumineux. Les métadonnées EXIF du JPEG ne sont pas recopiées.
+- Détails 70 % au premier démarrage ou lors de la migration depuis une version avec Détails OFF. Le bouton Vidéo 100 % conserve la restauration du profil vidéo exact approximé, Détails OFF.
+- Si l'aperçu est en mode Original, le déclencheur réactive le filtre ; une intensité de zéro revient à 100 % avant capture. Les réglages personnalisés non neutres sont conservés.
+- Bouton Dernière photo : ouverture du PNG de la session. Les photos existantes ne sont pas supprimées.
+- Les outils d'analyse et la vidéo MP4 restent disponibles. Le rendu dépend de la lumière, du capteur et des réglages ; les motifs ne constituent pas une preuve de structures physiques.
 
 ## Nouveautés 1.5.0 — Ultra Detail Pro
 - Ultra luminance et Ultra bleu : contraste local sur trois rayons (1, 4, 12 pixels), gain limité, seuil de bruit, traitement exclusivement à partir des pixels source. Disponible dans Analyser une photo.
@@ -51,7 +59,7 @@ Exposition +80 ; Brillance −100 ; Tons clairs −100 ; Ombres +100 ; Contraste
 Plusieurs curseurs de la vidéo étaient partiellement masqués. Le traitement Java est une interprétation indépendante, pas l'algorithme Apple. Les couleurs, le bruit et les contours peuvent différer ; ces artefacts ne prouvent pas l'existence de structures dans le ciel. Les réglages sont appliqués numériquement et non aux paramètres physiques du capteur.
 
 ## Installation Android
-Dans Releases, choisir SkyVision-1.5.0-test.apk, ouvrir le fichier sur le téléphone et autoriser temporairement l'installation depuis cette source si Android le demande. Le workflow compile et vérifie la signature avant publication. Le fichier est une version de test signée avec la clé debug du runner. Une compilation ultérieure peut utiliser une autre clé : conserver les captures et désinstaller l'ancienne version si Android refuse la mise à jour.
+Dans Releases, choisir SkyVision-1.6.0-test.apk, ouvrir le fichier sur le téléphone et autoriser temporairement l'installation depuis cette source si Android le demande. Le workflow compile et vérifie la signature avant publication. Le fichier est une version de test signée avec la clé debug du runner. Une compilation ultérieure peut utiliser une autre clé : conserver les captures et désinstaller l'ancienne version si Android refuse la mise à jour.
 
 ## Compilation locale
 JDK 17, SDK Android 35, Build Tools 35.0.0, Gradle 8.9. Dans Android Studio ouvrir le projet, ou lancer gradle :app:assembleDebug. Tests Java : bash test-filter.sh.
