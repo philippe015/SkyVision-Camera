@@ -56,7 +56,7 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff101820);root.setPadding(dp(10),dp(8),dp(10),dp(8));
         root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(10)+i.getSystemWindowInsetLeft(),dp(8)+i.getSystemWindowInsetTop(),dp(10)+i.getSystemWindowInsetRight(),dp(8)+i.getSystemWindowInsetBottom());return i;});
-        TextView title=new TextView(this);title.setText("SKYVISION  ·  CAMÉRA  1.4");title.setTextSize(21);title.setTextColor(0xff8ce6ff);title.setPadding(0,0,0,dp(8));root.addView(title);
+        TextView title=new TextView(this);title.setText("SKYVISION  ·  CAMÉRA  1.5");title.setTextSize(21);title.setTextColor(0xff8ce6ff);title.setPadding(0,0,0,dp(8));root.addView(title);
         FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(Color.BLACK);root.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
         texture=new TextureView(this);frame.addView(texture,new FrameLayout.LayoutParams(-1,-1));
         preview=new ImageView(this);preview.setBackgroundColor(Color.BLACK);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);frame.addView(preview,new FrameLayout.LayoutParams(-1,-1));

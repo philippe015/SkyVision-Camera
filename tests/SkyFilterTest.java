@@ -29,6 +29,12 @@ public class SkyFilterTest {
   int[] hist=SkyFilter.histogram(channels,2);if(hist[86]!=1||hist[51]!=1)throw new AssertionError("Histogram");
   int[] uniformChannel=new int[64];Arrays.fill(uniformChannel,0xff203040);SkyFilter.analyze(uniformChannel,2,100);for(int p:uniformChannel)if(p!=0xff404040)throw new AssertionError("Uniform channel stays uniform");
   int[] ramp={0xff202020,0xff404040,0xff606060};SkyFilter.analyze(ramp,1,100);if((ramp[0]&255)>10||(ramp[2]&255)<245)throw new AssertionError("Contrast expansion");
+  int[] flatUltra=new int[37*31];Arrays.fill(flatUltra,0xff345678);SkyFilter.ultra(flatUltra,37,31,2,100);for(int p:flatUltra)if(p!=0xff787878)throw new AssertionError("Ultra uniform");
+  int[] subtle=new int[33*33];Arrays.fill(subtle,0xff646464);subtle[16*33+16]=0xff686868;
+  int[] zeroUltra=subtle.clone();SkyFilter.ultra(zeroUltra,33,33,1,0);if(!Arrays.equals(subtle,zeroUltra))throw new AssertionError("Ultra zero");
+  SkyFilter.ultra(subtle,33,33,1,100);if((subtle[16*33+16]&255)<=104)throw new AssertionError("Ultra subtle detail");
+  int[] oneUltra={0xffabcdef};SkyFilter.ultra(oneUltra,1,1,2,100);if(oneUltra[0]!=0xffefefef)throw new AssertionError("Ultra single");
+  int[] symmetric=new int[41*41];Arrays.fill(symmetric,0xff646464);symmetric[20*41+20]=0xff747474;SkyFilter.ultra(symmetric,41,41,1,100);for(int y=0;y<41;y++)for(int x=0;x<41;x++)if(symmetric[y*41+x]!=symmetric[(40-y)*41+x]||symmetric[y*41+x]!=symmetric[y*41+40-x])throw new AssertionError("Ultra symmetry");
   System.out.println("OK: neutral, intensity zero, preset, alpha, single pixel, NV21, reference sky transitions and slider ranges");
  }
 }

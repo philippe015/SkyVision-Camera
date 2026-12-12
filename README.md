@@ -1,10 +1,18 @@
-# SkyVision Camera 1.4.0 — prototype Android
+# SkyVision Camera 1.5.0 — prototype Android
 
 **[Télécharger l'APK Android (dès compilation réussie)](https://github.com/philippe015/SkyVision-Camera/releases)** · [Suivre la compilation](https://github.com/philippe015/SkyVision-Camera/actions)
 
 Application native Java : caméra arrière, aperçu filtré en direct, comparaison originale/filtrée, 15 réglages, intensité de 0 à 100 %, capture JPEG originale et traitée dans Pictures/SkyVision. Android 10 et ultérieur (API 29). Aucune autorisation Internet ni collecte. Le seul accès demandé est la caméra.
 
 ![SkyVision](app/src/main/res/drawable-nodpi/skyvision_icon.webp)
+
+## Nouveautés 1.5.0 — Ultra Detail Pro
+- Ultra luminance et Ultra bleu : contraste local sur trois rayons (1, 4, 12 pixels), gain limité, seuil de bruit, traitement exclusivement à partir des pixels source. Disponible dans Analyser une photo.
+- Comparaison avant/après superposée : séparation réglable, panoramique et zoom identiques ; export PNG de la vue traitée seule.
+- Le profil Filtre vidéo d'origine et les cinq modes existants sont conservés.
+- Tests supplémentaires : image uniforme, signal faible, gain zéro, symétrie et dimensions minimales.
+- Les traitements locaux peuvent révéler des artefacts de compression ou de bruit et ne constituent pas une détection de structures réelles.
+- RAW, Camera2, vidéo haute définition et calibration quantitative sur les captures source ne sont pas inclus dans cette version.
 
 ## Nouveautés 1.4.0 — Detail Explorer Pro
 - Nouvelle icône Android adaptative, issue du visuel SkyVision approuvé.
@@ -43,7 +51,7 @@ Exposition +80 ; Brillance −100 ; Tons clairs −100 ; Ombres +100 ; Contraste
 Plusieurs curseurs de la vidéo étaient partiellement masqués. Le traitement Java est une interprétation indépendante, pas l'algorithme Apple. Les couleurs, le bruit et les contours peuvent différer ; ces artefacts ne prouvent pas l'existence de structures dans le ciel. Les réglages sont appliqués numériquement et non aux paramètres physiques du capteur.
 
 ## Installation Android
-Dans Releases, choisir SkyVision-1.4.0-test.apk, ouvrir le fichier sur le téléphone et autoriser temporairement l'installation depuis cette source si Android le demande. Le workflow compile et vérifie la signature avant publication. Le fichier est une version de test signée avec la clé debug du runner. Une compilation ultérieure peut utiliser une autre clé : conserver les captures et désinstaller l'ancienne version si Android refuse la mise à jour.
+Dans Releases, choisir SkyVision-1.5.0-test.apk, ouvrir le fichier sur le téléphone et autoriser temporairement l'installation depuis cette source si Android le demande. Le workflow compile et vérifie la signature avant publication. Le fichier est une version de test signée avec la clé debug du runner. Une compilation ultérieure peut utiliser une autre clé : conserver les captures et désinstaller l'ancienne version si Android refuse la mise à jour.
 
 ## Compilation locale
 JDK 17, SDK Android 35, Build Tools 35.0.0, Gradle 8.9. Dans Android Studio ouvrir le projet, ou lancer gradle :app:assembleDebug. Tests Java : bash test-filter.sh.

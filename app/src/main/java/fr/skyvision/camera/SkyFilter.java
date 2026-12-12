@@ -119,6 +119,53 @@ public final class SkyFilter {
             pixels[i]=0xff000000|(out<<16)|(out<<8)|out;
         }
     }
+    /**
+     * Diagnostic grayscale local contrast. Uses untouched source pixels at radii 1, 4 and 12.
+     * A bounded noise gate and gain prevent enhancement of a perfectly uniform field.
+     * Rolling horizontal/vertical sums require O(width * 25) storage, not full-frame copies.
+     */
+    public static void ultra(int[] pixels,int w,int h,int mode,int strength){
+        if(w<=0||h<=0||pixels.length!=(long)w*h)throw new IllegalArgumentException("Dimensions");
+        float amount=Math.max(0,Math.min(100,strength))/100f;
+        int[] radii={1,4,12};
+        int[][] rows=new int[25][w];
+        int[][][] horizontal=new int[3][25][w];
+        int[][] vertical=new int[3][w];
+        for(int k=0;k<25;k++){
+            int sy=Math.max(0,Math.min(h-1,k-12));
+            for(int x=0;x<w;x++)rows[k][x]=channel(pixels[sy*w+x],mode);
+            for(int j=0;j<3;j++)boxRow(rows[k],horizontal[j][k],radii[j]);
+        }
+        for(int j=0;j<3;j++)for(int k=12-radii[j];k<=12+radii[j];k++)
+            for(int x=0;x<w;x++)vertical[j][x]+=horizontal[j][k][x];
+        int start=0;
+        for(int y=0;y<h;y++){
+            int[] center=rows[(start+12)%25];
+            for(int x=0;x<w;x++){
+                float v=center[x];
+                float d1=v-vertical[0][x]/9f,d4=v-vertical[1][x]/81f,d12=v-vertical[2][x]/625f;
+                float d=.20f*d1+.45f*d4+.35f*d12;
+                float gated=Math.copySign(Math.max(0,Math.abs(d)-.6f),d);
+                float add=Math.max(-72,Math.min(72,gated*7f))*amount;
+                int out=c(Math.round(v+add));
+                pixels[y*w+x]=0xff000000|(out<<16)|(out<<8)|out;
+            }
+            if(y+1>=h)break;
+            // Subtract each window's outgoing row before recycling storage.
+            for(int j=0;j<3;j++){int[] outgoing=horizontal[j][(start+12-radii[j])%25];for(int x=0;x<w;x++)vertical[j][x]-=outgoing[x];}
+            int sy=Math.min(h-1,y+13);
+            if(y+13<h){for(int x=0;x<w;x++)rows[start][x]=channel(pixels[sy*w+x],mode);}
+            else System.arraycopy(rows[(start+24)%25],0,rows[start],0,w);
+            for(int j=0;j<3;j++)boxRow(rows[start],horizontal[j][start],radii[j]);
+            start=(start+1)%25;
+            for(int j=0;j<3;j++){int[] incoming=horizontal[j][(start+12+radii[j])%25];for(int x=0;x<w;x++)vertical[j][x]+=incoming[x];}
+        }
+    }
+    private static void boxRow(int[] source,int[] dest,int radius){
+        int w=source.length,sum=0;
+        for(int i=-radius;i<=radius;i++)sum+=source[Math.max(0,Math.min(w-1,i))];
+        for(int x=0;x<w;x++){dest[x]=sum;sum+=source[Math.min(w-1,x+radius+1)]-source[Math.max(0,x-radius)];}
+    }
     private static int c(int x){return Math.max(0,Math.min(255,x));}
     public static int[] nv21(byte[] data,int w,int h){
         int[] out=new int[w*h];int frame=w*h;
