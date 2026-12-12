@@ -39,7 +39,8 @@ public final class MainActivity extends Activity {
     private int cameraId=-1, orientation=90, pw,ph;
     private int generation=0;
     private volatile int[] sliders=SkyFilter.PRESET.clone();
-    private volatile int intensity=100;
+    private volatile int intensity=100, detailStrength=0;
+    private Button detailButton, explorer;
     private volatile boolean active=true;
     private boolean resumed, capturing;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -50,7 +51,7 @@ public final class MainActivity extends Activity {
     private void say(String s){status.setText(s);}
     @Override public void onCreate(Bundle b){super.onCreate(b);
         android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
-        intensity=Math.max(0,Math.min(100,prefs.getInt("intensity",100)));active=prefs.getBoolean("active",true);
+        intensity=Math.max(0,Math.min(100,prefs.getInt("intensity",100)));active=prefs.getBoolean("active",true);detailStrength=Math.max(0,Math.min(100,prefs.getInt("detailStrength",0)));
         int[] saved=SkyFilter.PRESET.clone();for(int i=0;i<saved.length;i++)saved[i]=prefs.getInt("slider"+i,saved[i]);sliders=SkyFilter.sanitize(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xff101820);root.setPadding(dp(10),dp(8),dp(10),dp(8));
@@ -69,7 +70,11 @@ public final class MainActivity extends Activity {
         LinearLayout controls=new LinearLayout(this);root.addView(controls);
         toggle=button(active?"Filtre : ON":"Original");controls.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));toggle.setOnClickListener(v->{active=!active;toggle.setText(active?"Filtre : ON":"Original");persist();});
         Button config=button("Réglages");controls.addView(config,new LinearLayout.LayoutParams(0,-2,1));config.setOnClickListener(v->settings());
-        Button reset=button("Vidéo 100 %");controls.addView(reset,new LinearLayout.LayoutParams(0,-2,1));reset.setOnClickListener(v->{sliders=SkyFilter.PRESET.clone();active=true;toggle.setText("Filtre : ON");scale.setProgress(100);syncAdjustment();persist();if(!recording)say("Préréglage vidéo restauré");});
+        Button reset=button("Vidéo 100 %");controls.addView(reset,new LinearLayout.LayoutParams(0,-2,1));reset.setOnClickListener(v->{sliders=SkyFilter.PRESET.clone();detailStrength=0;detailButton.setText("Détails : OFF");active=true;toggle.setText("Filtre : ON");scale.setProgress(100);syncAdjustment();persist();if(!recording)say("Préréglage vidéo restauré");});
+        LinearLayout analysisRow=new LinearLayout(this);root.addView(analysisRow);
+        detailButton=button(detailStrength==0?"Détails : OFF":"Détails : "+detailStrength+" %");analysisRow.addView(detailButton,new LinearLayout.LayoutParams(0,-2,1));
+        detailButton.setOnClickListener(v->{detailStrength=detailStrength==0?40:detailStrength<=40?70:detailStrength<=70?100:0;detailButton.setText(detailStrength==0?"Détails : OFF":"Détails : "+detailStrength+" %");if(detailStrength>0){active=true;toggle.setText("Filtre : ON");}persist();});
+        explorer=button("Analyser une photo");analysisRow.addView(explorer,new LinearLayout.LayoutParams(0,-2,1));explorer.setOnClickListener(v->{if(capturing||videoBusy)return;startActivity(new Intent(this,DetailActivity.class).putExtra("sliders",sliders).putExtra("intensity",intensity).putExtra("details",detailStrength==0?70:detailStrength));});
         TextView zoomLabel=new TextView(this);zoomLabel.setText("Zoom caméra");root.addView(zoomLabel);
         zoom=new SeekBar(this);zoom.setEnabled(false);root.addView(zoom);zoom.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int v,boolean u){if(u&&camera!=null&&!capturing)try{Camera.Parameters p=camera.getParameters();if(p.isZoomSupported()){p.setZoom(Math.min(v,p.getMaxZoom()));camera.setParameters(p);zoomLabel.setText("Zoom : "+p.getZoomRatios().get(p.getZoom())/100f+"×");}}catch(Exception ignored){}}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
         LinearLayout shooting=new LinearLayout(this);root.addView(shooting);
@@ -106,11 +111,11 @@ public final class MainActivity extends Activity {
     private void stopCamera(){stopVideo();generation++;capturing=false;if(shutter!=null)shutter.setEnabled(false);if(videoButton!=null)videoButton.setEnabled(false);if(zoom!=null)zoom.setEnabled(false);if(camera!=null){try{camera.setPreviewCallback(null);camera.stopPreview();}catch(Exception ignored){}try{camera.release();}catch(Exception ignored){}camera=null;}}
     private void frame(byte[] data,Camera c){
         long now=SystemClock.elapsedRealtime();if(data==null||capturing||now-lastFrame<(recording?66:90)||!busy.compareAndSet(false,true))return;lastFrame=now;
-        final byte[] copy=data.clone();final int w=pw,h=ph,angle=orientation,gen=generation;final int[] values=sliders.clone();final int power=active?intensity:0;
-        worker.execute(()->{try{int[] pixels=SkyFilter.nv21(copy,w,h);SkyFilter.apply(pixels,w,h,values,power);if(video!=null){try{video.frame(pixels,now);}catch(Exception e){video.abort();video=null;runOnUiThread(()->videoError("Vidéo interrompue : "+e.getClass().getSimpleName()));}}Bitmap raw=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);Bitmap rotated=rotate(raw,angle);if(rotated!=raw)raw.recycle();runOnUiThread(()->{if(gen==generation&&resumed&&!capturing)preview.setImageBitmap(rotated);else rotated.recycle();});}catch(Exception ignored){}finally{busy.set(false);}});
+        final byte[] copy=data.clone();final int w=pw,h=ph,angle=orientation,gen=generation;final int[] values=sliders.clone();final int power=active?intensity:0, details=detailStrength;
+        worker.execute(()->{try{int[] pixels=SkyFilter.nv21(copy,w,h);SkyFilter.apply(pixels,w,h,values,power,details);if(video!=null){try{video.frame(pixels,now);}catch(Exception e){video.abort();video=null;runOnUiThread(()->videoError("Vidéo interrompue : "+e.getClass().getSimpleName()));}}Bitmap raw=Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);Bitmap rotated=rotate(raw,angle);if(rotated!=raw)raw.recycle();runOnUiThread(()->{if(gen==generation&&resumed&&!capturing)preview.setImageBitmap(rotated);else rotated.recycle();});}catch(Exception ignored){}finally{busy.set(false);}});
     }
-    private void persist(){android.content.SharedPreferences.Editor e=getPreferences(MODE_PRIVATE).edit().putInt("intensity",intensity).putBoolean("active",active);int[] s=sliders;for(int i=0;i<s.length;i++)e.putInt("slider"+i,s[i]);e.apply();}
-    private void refreshButtons(){if(shutter!=null)shutter.setEnabled(camera!=null&&!capturing&&!videoBusy);if(videoButton!=null){videoButton.setEnabled(camera!=null&&!capturing&&(!videoBusy||recording));videoButton.setText(recording?"■ ARRÊTER":videoBusy?"Sauvegarde…":"● VIDÉO");}}
+    private void persist(){android.content.SharedPreferences.Editor e=getPreferences(MODE_PRIVATE).edit().putInt("intensity",intensity).putBoolean("active",active).putInt("detailStrength",detailStrength);int[] s=sliders;for(int i=0;i<s.length;i++)e.putInt("slider"+i,s[i]);e.apply();}
+    private void refreshButtons(){if(explorer!=null)explorer.setEnabled(!capturing&&!videoBusy);if(shutter!=null)shutter.setEnabled(camera!=null&&!capturing&&!videoBusy);if(videoButton!=null){videoButton.setEnabled(camera!=null&&!capturing&&(!videoBusy||recording));videoButton.setText(recording?"■ ARRÊTER":videoBusy?"Sauvegarde…":"● VIDÉO");}}
     private void startVideo(){if(camera==null||capturing||videoBusy)return;videoBusy=true;recording=true;recordStart=SystemClock.elapsedRealtime();refreshButtons();timer.removeCallbacks(tick);timer.post(tick);final int w=pw,h=ph,angle=orientation;
         worker.execute(()->{try{video=new FilteredVideo(new File(getCacheDir(),"sky_"+System.nanoTime()+".mp4"),w,h,angle);}catch(Exception e){runOnUiThread(()->videoError("Encodeur vidéo indisponible : "+e.getClass().getSimpleName()));}});
     }
@@ -119,14 +124,14 @@ public final class MainActivity extends Activity {
     private Uri saveVideo(File file)throws IOException{ContentValues values=new ContentValues();values.put(MediaStore.Video.Media.DISPLAY_NAME,"SkyVision_"+System.currentTimeMillis()+".mp4");values.put(MediaStore.Video.Media.MIME_TYPE,"video/mp4");values.put(MediaStore.Video.Media.RELATIVE_PATH,"Movies/SkyVision");values.put(MediaStore.Video.Media.IS_PENDING,1);Uri uri=getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,values);if(uri==null)throw new IOException("MediaStore");try{try(InputStream in=new FileInputStream(file);OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException("Flux indisponible");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}ContentValues done=new ContentValues();done.put(MediaStore.Video.Media.IS_PENDING,0);getContentResolver().update(uri,done,null,null);return uri;}catch(Exception e){getContentResolver().delete(uri,null,null);throw e;}}
     private Bitmap rotate(Bitmap b,int angle){if(angle==0)return b;Matrix m=new Matrix();m.postRotate(angle);return Bitmap.createBitmap(b,0,0,b.getWidth(),b.getHeight(),m,true);}
     private Bitmap orient(Bitmap b,int exif){Matrix m=new Matrix();switch(exif){case 2:m.setScale(-1,1);break;case 3:m.setRotate(180);break;case 4:m.setScale(1,-1);break;case 5:m.setRotate(90);m.postScale(-1,1);break;case 6:m.setRotate(90);break;case 7:m.setRotate(-90);m.postScale(-1,1);break;case 8:m.setRotate(-90);break;default:return b;}return Bitmap.createBitmap(b,0,0,b.getWidth(),b.getHeight(),m,true);}
-    private void capture(){if(camera==null||capturing||videoBusy)return;capturing=true;refreshButtons();say("Capture en cours…");final int[] values=sliders.clone();final int power=active?intensity:0;final int gen=generation;
-        try{camera.setPreviewCallback(null);camera.takePicture(null,null,(data,c)->{try{if(camera==c){c.startPreview();c.setPreviewCallback(this::frame);}}catch(Exception ignored){}worker.execute(()->savePair(data,values,power,gen));});}catch(Exception e){capturing=false;stopCamera();startCamera();say("Échec de capture");}
+    private void capture(){if(camera==null||capturing||videoBusy)return;capturing=true;refreshButtons();say("Capture en cours…");final int[] values=sliders.clone();final int power=active?intensity:0, details=detailStrength;final int gen=generation;
+        try{camera.setPreviewCallback(null);camera.takePicture(null,null,(data,c)->{try{if(camera==c){c.startPreview();c.setPreviewCallback(this::frame);}}catch(Exception ignored){}worker.execute(()->savePair(data,values,power,details,gen));});}catch(Exception e){capturing=false;stopCamera();startCamera();say("Échec de capture");}
     }
-    private void savePair(byte[] jpeg,int[] values,int power,int gen){String id=Long.toString(System.currentTimeMillis());String message;boolean original=false;Bitmap bitmap=null;
+    private void savePair(byte[] jpeg,int[] values,int power,int details,int gen){String id=Long.toString(System.currentTimeMillis());String message;boolean original=false;Bitmap bitmap=null;
         try{save("SkyVision_"+id+"_original.jpg",out->out.write(jpeg));original=true;
             BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(jpeg,0,jpeg.length,opts);opts.inSampleSize=1;while((long)opts.outWidth*opts.outHeight/((long)opts.inSampleSize*opts.inSampleSize)>12000000)opts.inSampleSize*=2;opts.inJustDecodeBounds=false;opts.inMutable=true;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;bitmap=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length,opts);if(bitmap==null)throw new IOException("JPEG illisible");
             int exif=new ExifInterface(new ByteArrayInputStream(jpeg)).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL);
-            int w=bitmap.getWidth(),h=bitmap.getHeight();int[] pix=new int[w*h];bitmap.getPixels(pix,0,w,0,0,w,h);SkyFilter.apply(pix,w,h,values,power);bitmap.setPixels(pix,0,w,0,0,w,h);pix=null;
+            int w=bitmap.getWidth(),h=bitmap.getHeight();int[] pix=new int[w*h];bitmap.getPixels(pix,0,w,0,0,w,h);SkyFilter.apply(pix,w,h,values,power,details);bitmap.setPixels(pix,0,w,0,0,w,h);pix=null;
             Bitmap corrected=orient(bitmap,exif);if(corrected!=bitmap){bitmap.recycle();bitmap=corrected;}final Bitmap result=bitmap;
             save("SkyVision_"+id+"_filtre.jpg",out->{if(!result.compress(Bitmap.CompressFormat.JPEG,95,out))throw new IOException("JPEG non écrit");});message="Deux photos enregistrées dans Galerie / SkyVision";
         }catch(Exception|OutOfMemoryError e){message=(original?"Original enregistré ; filtre échoué : ":"Enregistrement échoué : ")+e.getClass().getSimpleName();}finally{if(bitmap!=null)bitmap.recycle();}

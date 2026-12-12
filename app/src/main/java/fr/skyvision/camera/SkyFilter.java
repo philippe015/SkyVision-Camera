@@ -25,16 +25,24 @@ public final class SkyFilter {
         float d=0;for(int i=0;i<=10;i++)d+=Math.abs(values[i]-PRESET[i]);return clamp(1-d/350f)*clamp(intensity/100f);
     }
     public static void apply(int[] pixels,int w,int h,int[] sliders,int intensity) {
+        apply(pixels,w,h,sliders,intensity,0);
+    }
+    /** Detail gain is independent of the original profile and uses only captured pixels. */
+    public static void apply(int[] pixels,int w,int h,int[] sliders,int intensity,int detailStrength) {
         intensity=Math.max(0,Math.min(100,intensity));if(intensity==0)return;
+        float enhancement=Math.max(0,Math.min(100,detailStrength))*intensity/10000f;
         sliders=sanitize(sliders);float reference=referenceWeight(sliders,intensity);
         float[] s=new float[15]; boolean nonzero=false;
         for(int i=0;i<15;i++){s[i]=sliders[i]*intensity/10000f; nonzero|=s[i]!=0;}
-        if(!nonzero)return;
+        if(!nonzero&&enhancement==0)return;
         float exposure=(float)Math.pow(2,s[0]*1.3f);
         float contrast=1+s[4]*.85f, saturation=1+s[7]*1.35f;
         int[] prev=new int[w], cur=new int[w], next=new int[w];
         System.arraycopy(pixels,0,cur,0,w); System.arraycopy(cur,0,prev,0,w);
         System.arraycopy(pixels,h>1?w:0,next,0,w);
+        // Five untouched source rows for the second spatial scale. No feedback from output.
+        int[][] rows=enhancement>0?new int[5][w]:null;
+        if(rows!=null)for(int k=0;k<5;k++)System.arraycopy(pixels,Math.max(0,Math.min(h-1,k-2))*w,rows[k],0,w);
         for(int y=0;y<h;y++){
             for(int x=0;x<w;x++){
                 int p=cur[x]; float r=((p>>16)&255)/255f,g=((p>>8)&255)/255f,b=(p&255)/255f;
@@ -51,6 +59,15 @@ public final class SkyFilter {
                 r=y2+(r-y2)*sat+s[9]*.13f+s[10]*.07f;
                 g=y2+(g-y2)*sat-s[10]*.17f;
                 b=y2+(b-y2)*sat-s[9]*.13f+s[10]*.07f;
+                float micro=0;
+                if(rows!=null){
+                    int left=Math.max(0,x-2),right=Math.min(w-1,x+2);
+                    float local=(gray(rows[0][x])+gray(rows[4][x])+gray(rows[2][left])+gray(rows[2][right])+gray(rows[0][left])+gray(rows[0][right])+gray(rows[4][left])+gray(rows[4][right]))*.125f;
+                    float delta=(l-blur)*.45f+(l-local)*.55f;
+                    // Soft noise gate, bounded gain and no invented spatial texture.
+                    micro=Math.copySign(Math.max(0,Math.abs(delta)-.002f),delta);
+                    micro=Math.max(-.075f,Math.min(.075f,micro))*enhancement;
+                }
                 if(reference>0){
                     float blueMask=ramp(originalB-originalR,.13f,.31f)*ramp(originalB-originalG,.06f,.20f);
                     float t=clamp(l+detail*.38f);
@@ -58,12 +75,22 @@ public final class SkyFilter {
                     r=mix(clamp(r),curve(t,RED),weight);
                     g=mix(clamp(g),curve(t,GREEN),weight);
                     b=mix(clamp(b),curve(t,BLUE),weight);
+                    if(enhancement>0){
+                        // Restore a fraction of the captured luminance in the clipped blue shadows.
+                        float lift=enhancement*weight*(1-ramp(t,.30f,.50f));
+                        float source=Math.max(0,Math.min(1,l*1.35f));
+                        r=mix(r,source*.55f,lift*.65f);
+                        g=mix(g,source*.65f,lift*.65f);
+                        b=mix(b,source,lift*.65f);
+                    }
                 }
+                if(enhancement>0){r=clamp(r)+micro*3f;g=clamp(g)+micro*3f;b=clamp(b)+micro*3f;}
                 if(s[14]!=0){float dx=2f*x/Math.max(1,w-1)-1,dy=2f*y/Math.max(1,h-1)-1;float v=1-s[14]*.55f*Math.min(1,(dx*dx+dy*dy)*.5f);r*=v;g*=v;b*=v;}
                 pixels[y*w+x]=0xff000000|(byteOf(r)<<16)|(byteOf(g)<<8)|byteOf(b);
             }
             int[] tmp=prev;prev=cur;cur=next;next=tmp;
             if(y+2<h)System.arraycopy(pixels,(y+2)*w,next,0,w);else System.arraycopy(cur,0,next,0,w);
+            if(rows!=null){int[] old=rows[0];for(int k=0;k<4;k++)rows[k]=rows[k+1];rows[4]=old;if(y+3<h)System.arraycopy(pixels,(y+3)*w,old,0,w);else System.arraycopy(rows[3],0,old,0,w);}
         }
     }
     private static int c(int x){return Math.max(0,Math.min(255,x));}

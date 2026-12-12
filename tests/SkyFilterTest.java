@@ -16,6 +16,14 @@ public class SkyFilterTest {
   if((mid[0]&255)<100||((mid[0]>>16)&255)>50)throw new AssertionError("Reference medium sky must remain blue");
   if(((light[0]>>16)&255)<70||(light[0]&255)<180||((light[0]>>8)&255)>50)throw new AssertionError("Reference bright sky must turn magenta");
   int[] invalid=SkyFilter.PRESET.clone();invalid[11]=-90;invalid[12]=-40;invalid[13]=-1;invalid[0]=150;int[] clean=SkyFilter.sanitize(invalid);if(clean[11]!=0||clean[12]!=0||clean[13]!=0||clean[0]!=100)throw new AssertionError("Slider range");
+  int[] uniform=new int[81];Arrays.fill(uniform,0xff143b8a);int[] restored=uniform.clone();SkyFilter.apply(restored,9,9,SkyFilter.PRESET,100,70);
+  for(int p:restored)if(p!=restored[0])throw new AssertionError("Uniform image must stay uniform");
+  if((restored[0]&0xffffff)==0)throw new AssertionError("Detail mode must retain dark sky");
+  int[] plain=uniform.clone(),detail=uniform.clone();plain[40]=detail[40]=0xff183e8d;
+  SkyFilter.apply(plain,9,9,SkyFilter.PRESET,100,0);SkyFilter.apply(detail,9,9,SkyFilter.PRESET,100,70);
+  if(detail[40]==detail[0])throw new AssertionError("Fine contrast must survive");
+  int[] neutral=uniform.clone();SkyFilter.apply(neutral,9,9,SkyFilter.PRESET,0,100);if(!Arrays.equals(uniform,neutral))throw new AssertionError("Original with details");
+  int[] baseline=colors.clone(),same=colors.clone();SkyFilter.apply(baseline,3,3,SkyFilter.PRESET,100);SkyFilter.apply(same,3,3,SkyFilter.PRESET,100,0);if(!Arrays.equals(baseline,same))throw new AssertionError("Legacy equivalence");
   System.out.println("OK: neutral, intensity zero, preset, alpha, single pixel, NV21, reference sky transitions and slider ranges");
  }
 }
